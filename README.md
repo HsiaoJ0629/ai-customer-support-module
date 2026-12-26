@@ -1,6 +1,10 @@
 # AI customer support module
 
+[![tests](https://github.com/HsiaoJ0629/ai-customer-support-module/actions/workflows/tests.yml/badge.svg)](https://github.com/HsiaoJ0629/ai-customer-support-module/actions/workflows/tests.yml)
+
 A support bot any company can plug into. Fill in a config file, add your documents, and it answers customers with sources. When it fails, a person reviews the chat and teaches it the answer.
+
+![Demo: the bot can't answer a question about order pickup, a person approves an answer, and a new chat with different wording gets it right](docs/demo.gif)
 
 - **Measured:** every claim below comes from a repeatable test run, including the failures.
 - **Learns safely:** nothing a customer says becomes knowledge until a person approves it.
