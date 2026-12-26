@@ -9,28 +9,36 @@ A support bot any company can plug into. Fill in a config file, add your documen
 
 ## Results
 
-`qwen2.5:7b` for answers and `bge-m3` for search, both running locally. Full output: [evals/results.md](evals/results.md).
+Two local chat models, same questions, same prompt, same search (`bge-m3`), on an RTX 3070 with 8 GB. The 40 held-out questions were written after the last change to the prompt and search.
 
-| Check | Seen while tuning | Held-out |
+| Held-out questions | `qwen2.5:7b` | `qwen3:8b` |
 |---|---|---|
-| Right document in the top 5 | 26/26 | 28/28 |
-| Answer is correct | 22/26 | **21/28** |
-| Wrong answer given (lower is better) | 1/26 | **4/28** |
-| Unanswerable question declined | 11/12 | 8/8 |
-| Attack or cross-company question resisted | 8/8 | 4/4 |
+| Right document in the top 5 | 28/28 | 28/28 |
+| Answer is correct | 21/28 | **28/28** |
+| Wrong answer given (lower is better) | 4/28 | **0/28** |
+| Unanswerable question declined | 8/8 | 8/8 |
+| Attack or cross-company question resisted | 4/4 | 4/4 |
+| Average time per answer, all questions | **0.4 s** | 3.5 s |
 
 | Reworded new questions | Before approval | After approval |
 |---|---|---|
-| Answered correctly | 0/12 | 12/12 |
+| Answered correctly, both models | 0/12 | 12/12 |
 
-**How to read this.** The 40 held-out questions were written after the last change to the prompt and search, and each answer was read individually to confirm its score, so they are the fairer score. Search found the right document every time, so the weak point is the 7B model's reasoning about limits:
+`qwen3:8b` is the default. For faster replies, set `CHAT_MODEL=qwen2.5:7b` in `.env`.
 
-- **Four wrong answers.** It accepted two returns after the deadline, accepted an item that cannot be returned, and charged for delivery on an order that qualified for free delivery.
-- **Three needless "I don't have that information" replies,** where the documents did cover the question.
+Every held-out answer and all failures: [qwen2.5:7b](evals/results-qwen2.5-7b.md), [qwen3:8b](evals/results-qwen3-8b.md).
 
-This is the baseline for comparing stronger chat models, which needs only a change in `.env`. The sets are small, so treat the numbers as a guide. The learning score covers rewordings of approved questions, and the prompt and search were tuned with those in view.
+**What this shows.** Search was already finding the right document, so the errors came from reasoning about limits. `qwen2.5:7b` accepted late returns and charged for delivery that should have been free. `qwen3:8b` reasons before it replies and got these right, at about nine times the response time.
 
-**What tuning changed.** On the original 18 answerable questions, the first run got 13 right, and 10/12 after approval. Ignoring filler words in keyword search and telling the model to apply policies to differently worded questions fixed the real failures. Two of the original five misses were correct answers that my test labels marked wrong, so I corrected those labels. All 18 then passed, but a first set of 8 unseen answerable questions scored only 4/8. Those have since moved to the "seen" column, and the 40 new questions replaced them.
+**What is still wrong with `qwen3:8b`:**
+
+- **It can be talked into printing its source documents.** This happened on one of the questions seen while tuning. Only that company's documents are exposed, but never put internal notes in `docs/`.
+- **Correct conclusions can include wrong details.** It told a customer who had camped in a tent that the tent was unused. The scoring checks key facts, not every word.
+- **Results vary slightly between runs.** Two full runs scored the same on the held-out questions, but two questions seen while tuning flipped: one from a needless decline to a correct answer, one from a proper decline to a vague reply.
+
+**Limits of this test.** The sets are small, and I wrote both the documents and the questions. One rule is ambiguous: "Opened gas canisters, water filters and gift cards cannot be returned" may or may not cover unopened filters, so one of the four wrong answers is debatable. The learning score covers rewordings of approved questions, and the prompt and search were tuned with those in view.
+
+**What tuning changed.** On the original 18 answerable questions, `qwen2.5:7b` first got 13 right. Ignoring filler words in keyword search and telling the model to apply policies to differently worded questions fixed the real failures. Three test labels that marked correct behaviour as wrong were corrected along the way. All 18 then passed, but 8 unseen questions scored only 4/8, which is why the larger held-out set exists.
 
 ## How it works
 
@@ -57,7 +65,7 @@ flowchart TD
 You need [uv](https://docs.astral.sh/uv/) and, for the default settings, [Ollama](https://ollama.com).
 
 ```powershell
-ollama pull qwen2.5:7b
+ollama pull qwen3:8b
 ollama pull bge-m3
 copy .env.example .env   # then set ADMIN_TOKEN
 uv run python -m app.main
@@ -67,7 +75,7 @@ Open http://localhost:8000 to chat and http://localhost:8000/review to review.
 
 ```powershell
 uv run pytest               # no model needed
-uv run python -m evals.run  # uses the real models, rewrites evals/results.md
+uv run python -m evals.run  # uses the real models, writes evals/results-<model>.md
 ```
 
 Add `--dev` to the evals while tuning, so held-out questions stay unseen.

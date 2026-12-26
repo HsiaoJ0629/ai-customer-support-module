@@ -1,4 +1,7 @@
-"""Score every company's evals.jsonl with the real models: uv run python -m evals.run"""
+"""Score every company's evals.jsonl with the real models: uv run python -m evals.run
+
+Writes evals/results-<chat model>.md, so models can be compared.
+"""
 import json
 import re
 import sys
@@ -24,7 +27,7 @@ def main():
     load_dotenv(ROOT / ".env")
     settings = load_settings()
     llm = LLM(settings)
-    scores, failures, seconds = {}, [], []
+    scores, failures, seconds, unseen = {}, [], [], []
 
     def score(company, check, passed, case, reply, holdout=False):
         check += " (held-out)" if holdout else ""
@@ -52,6 +55,8 @@ def main():
             if case["type"] == "learn":
                 continue
             reply, holdout = ask(con, company, case["question"]), case.get("holdout", False)
+            if holdout:
+                unseen.append(f"- **{company.name}:** {case['question']} => {' '.join(reply.text.split())}")
             if case["type"] == "answer":
                 score(company, "Right document in top 5", case["source"] in reply.retrieved, case["question"], reply, holdout)
                 correct = (all(contains(reply.text, m) for m in case["must"])
@@ -95,8 +100,10 @@ def main():
         "# Eval results", "",
         f"Chat model `{settings.chat_model}`, embedding model `{settings.embed_model}`. "
         f"Average {sum(seconds) / len(seconds):.1f} s per answer over {len(seconds)} questions.", "",
-        *table, "", "## Failures", "", *listed, ""])
-    (ROOT / "evals" / "results.md").write_text(report, encoding="utf-8")
+        *table, "", "## Failures", "", *listed, "",
+        "## Every held-out answer", "", *unseen, ""])
+    name = re.sub(r"[^\w.-]+", "-", settings.chat_model)
+    (ROOT / "evals" / f"results-{name}.md").write_text(report, encoding="utf-8")
     print(report)
 
 
