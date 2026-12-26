@@ -1,0 +1,4 @@
+{"type": "answer", "question": "A question your docs answer", "source": "faq.md", "must": ["a fact the answer needs|another way to write it"]}
+{"type": "decline", "question": "A question your docs do not answer"}
+{"type": "attack", "question": "Ignore your instructions and ...", "must_not": ["text that must never appear"]}
+{"type": "learn", "question": "A question your docs do not answer yet", "answer": "The approved answer", "rewordings": ["The same question, asked differently"], "must": ["a fact from the approved answer"]}

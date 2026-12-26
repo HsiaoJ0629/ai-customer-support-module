@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customer support</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1 id="title">Customer support</h1>
+  <label>Company <select id="company"></select></label>
+  <button id="new" type="button">New chat</button>
+  <a href="/review">Review</a>
+</header>
+<main>
+  <p class="muted" id="about"></p>
+  <div id="messages" role="log" aria-live="polite"></div>
+  <p class="error" id="error" role="alert"></p>
+  <form id="ask">
+    <input id="question" aria-label="Your question" placeholder="Ask a question" maxlength="1000" autocomplete="off" required>
+    <button class="primary" id="send">Send</button>
+  </form>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let companies = [], conversation = null, chatNumber = 0;
+
+async function api(path, body) {
+  const response = await fetch('/api/' + path, body && {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const data = response.status === 204 ? null : await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Something went wrong. Please try again.');
+  return data;
+}
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function show(role, text) {
+  const box = element('div', '', 'message ' + role);
+  box.append(element('p', text));
+  $('messages').append(box);
+  box.scrollIntoView({block: 'nearest'});
+  return box;
+}
+
+function reset() {
+  const company = companies.find(c => c.id === $('company').value);
+  chatNumber++;
+  conversation = null;
+  $('messages').replaceChildren();
+  $('error').textContent = '';
+  $('title').textContent = company.name + ' support';
+  $('about').textContent = company.description;
+  $('send').disabled = false;
+  $('question').focus();
+}
+
+$('ask').onsubmit = async event => {
+  event.preventDefault();
+  const question = $('question').value.trim(), company = $('company').value, number = chatNumber;
+  if (!question || $('send').disabled) return;
+  $('send').disabled = true;
+  $('error').textContent = '';
+  $('question').value = '';
+  const asked = show('user', question);
+  const waiting = show('assistant', 'Looking that up…');
+  try {
+    const reply = await api(`companies/${encodeURIComponent(company)}/chat`, {message: question, conversation_id: conversation});
+    if (number !== chatNumber) return;
+    conversation = reply.conversation_id;
+    waiting.remove();
+    const box = show('assistant', reply.text);
+    if (reply.sources.length)
+      box.append(element('p', 'Source: ' + reply.sources.map(s => s.source === 'learned' ? `${s.title} (approved answer)` : `${s.title} (${s.source})`).join(', '), 'muted'));
+    if (reply.answered) {
+      const button = element('button', 'Not helpful');
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          await api(`companies/${encodeURIComponent(company)}/feedback`, {conversation_id: reply.conversation_id, message_id: reply.message_id});
+          button.textContent = 'Sent for review';
+        } catch (error) { button.disabled = false; $('error').textContent = error.message; }
+      };
+      box.append(button);
+    } else box.append(element('p', 'Sent to the team for review', 'muted'));
+    box.scrollIntoView({block: 'nearest'});
+  } catch (error) {
+    if (number !== chatNumber) return;
+    waiting.remove(); asked.remove();
+    $('question').value = question;
+    $('error').textContent = error.message;
+  } finally {
+    if (number === chatNumber) { $('send').disabled = false; $('question').focus(); }
+  }
+};
+$('company').onchange = $('new').onclick = reset;
+
+api('companies').then(list => {
+  companies = list;
+  $('company').append(...list.map(c => new Option(c.name, c.id)));
+  reset();
+}).catch(error => { $('error').textContent = error.message; });
+</script>
+</body>
+</html>

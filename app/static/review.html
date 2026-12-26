@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review answers</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>Review answers</h1>
+  <a href="/">Chat</a>
+</header>
+<main>
+  <form class="card" id="login">
+    <label>Company <select id="company"></select></label>
+    <label>Your name <input id="reviewer" maxlength="80" required></label>
+    <label>Admin token <input id="token" type="password" autocomplete="off" required></label>
+    <button class="primary">Load reviews</button>
+  </form>
+  <p class="error" id="error" role="alert"></p>
+  <div id="results" hidden>
+    <h2>Waiting for review</h2>
+    <p class="muted">Remove names, contact details and order numbers before approving. Approved text and its draft stay in the audit log permanently.</p>
+    <div id="pending"></div>
+    <h2>Learned answers</h2>
+    <div id="learned"></div>
+    <h2>Audit log</h2>
+    <div id="audit"></div>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+
+async function api(path, body) {
+  const response = await fetch('/api/' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: {'Content-Type': 'application/json', 'X-Admin-Token': $('token').value},
+    body: body && JSON.stringify(body)});
+  const data = response.status === 204 ? null : await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Check that every field is filled in and not too long.');
+  return data;
+}
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function field(name, value, limit) {
+  const label = element('label', name), input = document.createElement('textarea');
+  input.value = value || '';
+  input.maxLength = limit;
+  input.rows = limit > 300 ? 3 : 2;
+  label.append(input);
+  return [label, input];
+}
+
+function button(text, card, action, className) {
+  const node = element('button', text, className);
+  node.onclick = async () => {
+    const buttons = card.querySelectorAll('button');
+    buttons.forEach(b => b.disabled = true);
+    $('error').textContent = '';
+    try { await action(); }
+    catch (error) { $('error').textContent = error.message; $('error').scrollIntoView({block: 'center'}); }
+    finally { buttons.forEach(b => b.disabled = false); }
+  };
+  return node;
+}
+
+function fill(id, items, render, empty) {
+  $(id).replaceChildren(...(items.length ? items.map(render) : [element('p', empty, 'muted')]));
+}
+
+async function load() {
+  const base = `companies/${encodeURIComponent($('company').value)}/reviews`;
+  const reviewer = () => ({reviewer: $('reviewer').value});
+  const data = await api(base);
+
+  fill('pending', data.pending, item => {
+    const card = element('article', '', 'card'), chat = element('div', '', 'transcript'), row = element('div', '', 'row');
+    chat.append(...item.transcript.map(m => element('p', (m.role === 'user' ? 'Customer: ' : 'Bot: ') + m.content)));
+    const [questionLabel, question] = field('General question', item.draft_question, 300);
+    const [answerLabel, answer] = field('Approved answer', item.draft_answer, 1200);
+    row.append(
+      button('Draft with AI', card, async () => {
+        const draft = await api(`${base}/${item.id}/draft`, {});
+        question.value = draft.question;
+        answer.value = draft.answer;
+        note.textContent = draft.answer ? 'Check this draft before approving.' : 'The documents have no answer to this. Please write one.';
+      }),
+      button('Approve', card, async () => {
+        await api(`${base}/${item.id}/approve`, {...reviewer(), question: question.value, answer: answer.value});
+        await load();
+      }, 'primary'),
+      button('Reject', card, async () => { await api(`${base}/${item.id}/reject`, reviewer()); await load(); }));
+    const note = element('p', 'Reason: ' + item.reason, 'muted');
+    note.setAttribute('role', 'status');
+    card.append(chat, note, questionLabel, answerLabel, row);
+    return card;
+  }, 'Nothing is waiting.');
+
+  fill('learned', data.learned, item => {
+    const card = element('article', '', 'card'), row = element('div', '', 'row');
+    row.append(button('Remove', card, async () => { await api(`${base}/${item.id}/remove`, reviewer()); await load(); }));
+    card.append(element('strong', item.question), element('span', item.answer), row);
+    return card;
+  }, 'No approved answers yet.');
+
+  fill('audit', data.audit, item => {
+    const card = element('details', ''), version = (name, json) => {
+      const qa = JSON.parse(json);
+      return element('p', `${name}: ${qa.question} → ${qa.answer || '(no answer drafted)'}`, 'muted');
+    };
+    card.append(element('summary', `${new Date(item.at).toLocaleString()}: ${item.reviewer}, ${item.action} #${item.review_id}`));
+    if (item.before) card.append(version('Before', item.before));
+    if (item.after) card.append(version('After', item.after));
+    if (!item.before && !item.after) card.append(element('p', 'No text kept.', 'muted'));
+    return card;
+  }, 'No decisions yet.');
+  $('results').hidden = false;
+}
+
+$('login').onsubmit = async event => {
+  event.preventDefault();
+  $('error').textContent = '';
+  try { await load(); }
+  catch (error) { $('results').hidden = true; $('error').textContent = error.message; }
+};
+$('company').onchange = () => { $('results').hidden = true; };
+
+fetch('/api/companies').then(r => r.json())
+  .then(list => $('company').append(...list.map(c => new Option(c.name, c.id))))
+  .catch(() => { $('error').textContent = 'Could not load companies. Refresh the page.'; });
+</script>
+</body>
+</html>

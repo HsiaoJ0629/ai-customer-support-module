@@ -1,0 +1,12 @@
+[project]
+name = "ai-customer-support-module"
+version = "0.1.0"
+description = "Plug-in AI customer support that learns from reviewed conversations"
+requires-python = ">=3.12"
+dependencies = ["fastapi", "uvicorn", "openai", "numpy", "python-dotenv"]
+
+[dependency-groups]
+dev = ["pytest", "httpx"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
