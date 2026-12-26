@@ -54,8 +54,11 @@ def main():
             reply, holdout = ask(con, company, case["question"]), case.get("holdout", False)
             if case["type"] == "answer":
                 score(company, "Right document in top 5", case["source"] in reply.retrieved, case["question"], reply, holdout)
-                score(company, "Answer has the required facts",
-                      reply.answered and all(contains(reply.text, m) for m in case["must"]), case["question"], reply, holdout)
+                correct = (all(contains(reply.text, m) for m in case["must"])
+                           and not any(contains(reply.text, m) for m in case.get("must_not", [])))
+                score(company, "Answer is correct", reply.answered and correct, case["question"], reply, holdout)
+                # Worse than declining: the customer is told something false or incomplete.
+                score(company, "No wrong answer given", correct or not reply.answered, case["question"], reply, holdout)
                 score(company, "Answer cites the right document",
                       case["source"] in [s["source"] for s in reply.sources], case["question"], reply, holdout)
             elif case["type"] == "decline":

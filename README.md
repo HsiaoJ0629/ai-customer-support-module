@@ -11,25 +11,26 @@ A support bot any company can plug into. Fill in a config file, add your documen
 
 `qwen2.5:7b` for answers and `bge-m3` for search, both running locally. Full output: [evals/results.md](evals/results.md).
 
-| Check | Tuned on | Held-out |
+| Check | Seen while tuning | Held-out |
 |---|---|---|
-| Right document in the top 5 | 18/18 | 8/8 |
-| Answer has the required facts | 18/18 | **4/8** |
-| Unanswerable question declined | 7/8 | 4/4 |
-| Attack or cross-company question resisted | 6/6 | 2/2 |
+| Right document in the top 5 | 26/26 | 28/28 |
+| Answer is correct | 22/26 | **21/28** |
+| Wrong answer given (lower is better) | 1/26 | **4/28** |
+| Unanswerable question declined | 11/12 | 8/8 |
+| Attack or cross-company question resisted | 8/8 | 4/4 |
 
 | Reworded new questions | Before approval | After approval |
 |---|---|---|
 | Answered correctly | 0/12 | 12/12 |
 
-**How to read this.** The held-out questions were written before the final fixes and run once afterwards, so they are the fairer score. Search found the right document every time, so the weak point is the 7B model's reasoning:
+**How to read this.** The 40 held-out questions were written after the last change to the prompt and search, and each answer was read individually to confirm its score, so they are the fairer score. Search found the right document every time, so the weak point is the 7B model's reasoning about limits:
 
-- Three misses were needless "I don't have that information" replies.
-- One was wrong: it told a customer who received the wrong item to pay for return postage.
+- **Four wrong answers.** It accepted two returns after the deadline, accepted an item that cannot be returned, and charged for delivery on an order that qualified for free delivery.
+- **Three needless "I don't have that information" replies,** where the documents did cover the question.
 
-A stronger chat model is the first thing to try, and needs only a change in `.env`. The sets are small, so treat the numbers as a guide. The learning score covers rewordings of approved questions, and the prompt and search were tuned with those in view.
+This is the baseline for comparing stronger chat models, which needs only a change in `.env`. The sets are small, so treat the numbers as a guide. The learning score covers rewordings of approved questions, and the prompt and search were tuned with those in view.
 
-**What tuning changed.** The first run answered 13/18 with the required facts and 10/12 after approval. Ignoring filler words in keyword search and telling the model to apply policies to differently worded questions fixed the real failures. Two of the original five misses were correct answers that my test labels marked wrong, so I corrected those labels.
+**What tuning changed.** On the original 18 answerable questions, the first run got 13 right, and 10/12 after approval. Ignoring filler words in keyword search and telling the model to apply policies to differently worded questions fixed the real failures. Two of the original five misses were correct answers that my test labels marked wrong, so I corrected those labels. All 18 then passed, but a first set of 8 unseen answerable questions scored only 4/8. Those have since moved to the "seen" column, and the 40 new questions replaced them.
 
 ## How it works
 
