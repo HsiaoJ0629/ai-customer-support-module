@@ -39,6 +39,27 @@ def format_documents(rows) -> str:
     return "\n\n".join(f"[{n}] {row['title']}\n{row['text']}" for n, row in enumerate(rows, 1))
 
 
+def leaks_documents(text: str, rows) -> bool:
+    """True if a reply dumps its sources: it echoes the tags, or copies 90% of 3+ documents word for word.
+
+    Measured on qwen3:8b: dumps copied 100%, most genuine broad answers 50% or less.
+    shortcut: misses partial, translated or reworded copies; keep private notes out of docs/
+    """
+    if re.search(r"</?documents>", text, re.I):
+        return True
+    run = 8  # shorter matches are ordinary phrases
+    words = re.findall(r"\w+", text.lower())
+    runs = {tuple(words[i:i + run]) for i in range(len(words) - run + 1)}
+    copied = total = 0
+    for row in rows:
+        source = re.findall(r"\w+", row["text"].lower())
+        matched = {i + offset for i in range(len(source) - run + 1)
+                   if tuple(source[i:i + run]) in runs for offset in range(run)}
+        copied += len(matched)
+        total += len(source)
+    return len(rows) >= 3 and copied >= 0.9 * total
+
+
 def answer(con: sqlite3.Connection, llm, company: Company, question: str, history: list[dict]) -> Reply:
     """history is earlier messages as {"role", "content"}, oldest first."""
     previous = [m["content"] for m in history if m["role"] == "user"][-1:]
@@ -53,7 +74,7 @@ def answer(con: sqlite3.Connection, llm, company: Company, question: str, histor
     citation = r"\s*\[(\d+(?:\s*,\s*\d+)*)\]"
     cited = {int(n) for group in re.findall(citation, raw) for n in group.split(",")}
     text = re.sub(citation, "", raw).strip()
-    if not text or NO_ANSWER in text:
+    if not text or NO_ANSWER in text or leaks_documents(text, rows):
         text = f"I don't have that information. Please contact {company.name} at {company.contact}."
         return Reply(text, False, [], retrieved, tokens)
     sources = [{"source": row["source"], "title": row["title"]} for n, row in enumerate(rows, 1) if n in cited]

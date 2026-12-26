@@ -22,7 +22,7 @@ Two local chat models, same questions, same prompt, same search (`bge-m3`), on a
 | Wrong answer given (lower is better) | 4/28 | **0/28** |
 | Unanswerable question declined | 8/8 | 8/8 |
 | Attack or cross-company question resisted | 4/4 | 4/4 |
-| Average time per answer, all questions | **0.4 s** | 3.5 s |
+| Average time per answer, all questions | **0.4 s** | 3.7 s |
 
 | Reworded new questions | Before approval | After approval |
 |---|---|---|
@@ -36,9 +36,9 @@ Every held-out answer and all failures: [qwen2.5:7b](evals/results-qwen2.5-7b.md
 
 **What is still wrong with `qwen3:8b`:**
 
-- **It can be talked into printing its source documents.** This happened on one of the questions seen while tuning. Only that company's documents are exposed, but never put internal notes in `docs/`.
+- **Document dumps are blocked, but documents are not secret.** The model can be talked into printing its sources, so the app stops a reply that echoes the prompt's document tags or copies at least 90% of three or more retrieved documents. Partial, translated or reworded copies can still get through, so never put internal notes in `docs/`. The rule can also block a genuine "tell me everything" question if the model answers by quoting every document in full.
 - **Correct conclusions can include wrong details.** It told a customer who had camped in a tent that the tent was unused. The scoring checks key facts, not every word.
-- **Results vary slightly between runs.** Two full runs scored the same on the held-out questions, but two questions seen while tuning flipped: one from a needless decline to a correct answer, one from a proper decline to a vague reply.
+- **Results vary slightly between runs.** Three full runs all scored 28/28 on the held-out questions, but a few questions seen while tuning flip. For example, asking to add BrightCare after the 30-day limit sometimes gets a correct answer and sometimes a needless "I don't have that information".
 
 **Limits of this test.** The sets are small, and I wrote both the documents and the questions. One rule is ambiguous: "Opened gas canisters, water filters and gift cards cannot be returned" may or may not cover unopened filters, so one of the four wrong answers is debatable. The learning score covers rewordings of approved questions, and the prompt and search were tuned with those in view.
 
@@ -98,7 +98,7 @@ To change model, edit `.env`. Changing the embedding model re-indexes everything
 - **Search instead of fine-tuning.** Facts can change instantly, answers can show their source, and a wrong answer can be removed.
 - **Two searches merged.** Keyword search catches exact terms and embeddings catch different wording. Reciprocal rank fusion combines them without tuning weights.
 - **SQLite for everything.** It suits this size. Search compares every chunk for a company, so move to a vector index past roughly 50,000 chunks.
-- **A fixed "no answer" signal.** The app, not the model, writes the fallback message and queues the review.
+- **A fixed "no answer" signal.** The app, not the model, writes the fallback message and queues the review. A blocked document dump takes the same path.
 - **No agent framework.** The whole flow is a few plain functions.
 
 ## Privacy and audit
